@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/api";
 import { ApiResponse, PagedResponse, RationDm } from "../../api/types";
 import { toApiDate } from "../../utils/dates";
+import { RATION_SLOT } from "../../utils/testData";
 
 const API_DATE = toApiDate(new Date());
 
@@ -16,9 +17,8 @@ test.describe("Ration DM API", () => {
     expect(body.totalRecords).toBeGreaterThanOrEqual(body.result.length);
   });
 
-  test("Create, read, update and delete a record", async ({ rationDmApi, rationDmCleanup }) => {
-    const ration = await rationDmApi.findRationByName("OldRation30");
-    await rationDmApi.deleteIfExists(ration.rationID, API_DATE);
+  test("Create, read, update and delete a record", async ({ rationDmApi, rationForTest }) => {
+    const ration = await rationForTest(RATION_SLOT.apiCrud);
 
     // CREATE
     const createResponse = await rationDmApi.save({
@@ -29,7 +29,6 @@ test.describe("Ration DM API", () => {
     expect(createResponse.status()).toBe(200);
     const created: ApiResponse<RationDm> = await createResponse.json();
     const id = created.result.rationDMIID;
-    rationDmCleanup.track(id);
     expect(created.result.dmi).toBe(51);
     expect(created.result.ration.rationName).toBe(ration.rationName);
 
@@ -57,13 +56,10 @@ test.describe("Ration DM API", () => {
 
   test("Duplicate ration and date returns 400 'Record already exists.'", async ({
     rationDmApi,
-    rationDmCleanup,
+    rationForTest,
   }) => {
-    const ration = await rationDmApi.findRationByName("OldRation20");
-    await rationDmApi.deleteIfExists(ration.rationID, API_DATE);
-    rationDmCleanup.track(
-      await rationDmApi.createAndGetId({ rationID: ration.rationID, dmIdate: API_DATE, dmi: 53 }),
-    );
+    const ration = await rationForTest(RATION_SLOT.apiDuplicate);
+    await rationDmApi.createAndGetId({ rationID: ration.rationID, dmIdate: API_DATE, dmi: 53 });
 
     const response = await rationDmApi.save({ rationID: ration.rationID, dmIdate: API_DATE, dmi: 54 });
 

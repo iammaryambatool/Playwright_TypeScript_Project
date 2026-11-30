@@ -2,8 +2,10 @@ import { test as base, request, APIRequestContext, Page } from "@playwright/test
 import { AuthApi } from "../api/AuthApi";
 import { InventoryApi } from "../api/InventoryApi";
 import { RationDmApi } from "../api/RationDmApi";
-import { LoginResult } from "../api/types";
+import { LoginResult, Ration } from "../api/types";
 import { requireEnv } from "../utils/env";
+import { toApiDate } from "../utils/dates";
+import { RationSlot } from "../utils/testData";
 
 /** localStorage keys the CattleView frontend reads to decide who is logged in. */
 const STORAGE_KEYS = {
@@ -19,8 +21,11 @@ type TestFixtures = {
   /** Browser page that starts already logged in (token injected, no login UI). */
   loggedInPage: Page;
   rationDmApi: RationDmApi;
-  /** Register Ration DM records a test creates; they are deleted after the test, even if it fails. */
-  rationDmCleanup: { track: (rationDMIID: number) => void };
+  /**
+   * Gives the test the ration for its slot, with NO Ration DM record for today.
+   * After the test (even if it fails) any record for that ration and today is deleted.
+   */
+  rationForTest: (slot: RationSlot) => Promise<Ration>;
 };
 
 type WorkerFixtures = {
@@ -28,6 +33,8 @@ type WorkerFixtures = {
   session: LoginResult;
   /** Request context that sends "Authorization: Bearer <token>" on every call. */
   authRequest: APIRequestContext;
+  /** Rations with unique names, sorted by id — fetched once per worker. */
+  uniqueRations: Ration[];
 };
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
@@ -60,6 +67,14 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     { scope: "worker" },
   ],
 
+  uniqueRations: [
+    async ({ authRequest, session }, use) => {
+      const rations = await new RationDmApi(authRequest, session.defaultLocationId).getUniqueRations();
+      await use(rations);
+    },
+    { scope: "worker" },
+  ],
+
   // ---------- Test scope: created fresh for every test ----------
 
   apiRequest: async ({}, use) => {
@@ -80,14 +95,29 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await use(new RationDmApi(authRequest, session.defaultLocationId));
   },
 
-  // Setup: an empty list. Test: calls track(id) for each record it creates.
-  // Teardown (after use): deletes them through the API — this runs even when
-  // the test fails, so the shared dev environment doesn't fill up with test data.
-  rationDmCleanup: async ({ rationDmApi }, use) => {
-    const createdIds: number[] = [];
-    await use({ track: (id) => createdIds.push(id) });
-    for (const id of createdIds) {
-      await rationDmApi.delete(id); // already-deleted ids just return success: false
+  // A fixture that returns a FUNCTION, so each test can say which slot it needs.
+  //  - Setup (inside the function): pick the ration for the slot and delete any
+  //    record it already has today (e.g. left over from a crashed run).
+  //  - Teardown (after use): delete any record for those rations today. This runs
+  //    even when the test fails, and also removes records created through the UI.
+  rationForTest: async ({ uniqueRations, rationDmApi }, use, testInfo) => {
+    const today = toApiDate(new Date());
+    const usedRations: Ration[] = [];
+
+    await use(async (slot) => {
+      const ration = uniqueRations[slot];
+      if (!ration) {
+        throw new Error(`No ration for slot ${slot}: only ${uniqueRations.length} unique rations exist`);
+      }
+      await rationDmApi.deleteIfExists(ration.rationID, today);
+      usedRations.push(ration);
+      // Shown in the HTML report, so a failure tells you which ration was used
+      testInfo.annotations.push({ type: "ration", description: `${ration.rationName} (id ${ration.rationID})` });
+      return ration;
+    });
+
+    for (const ration of usedRations) {
+      await rationDmApi.deleteIfExists(ration.rationID, today);
     }
   },
 

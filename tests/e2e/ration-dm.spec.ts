@@ -2,15 +2,18 @@ import { test, expect } from "../../fixtures/api";
 import { RationDmPage } from "../../pages/RationDmPage";
 import { ApiResponse, RationDm } from "../../api/types";
 import { toApiDate, toCardDate } from "../../utils/dates";
+import { RATION_SLOT } from "../../utils/testData";
 
 /*
  * CRUD on Inventory > Ration DM, driven through the UI and verified through the API.
  *
  * Rules of this screen that shape the tests:
- *  - Only ONE record per ration per date  -> every test uses its own ration,
+ *  - Only ONE record per ration per date  -> every test gets its own ration slot,
  *    so tests can run in parallel without colliding.
  *  - DM Date defaults to today            -> all records are created for today.
- *  - Ration names repeat in this app      -> we only use names that exist once.
+ *  - Ration names can change              -> no names in the code; the `rationForTest`
+ *    fixture picks a ration at run time, makes sure it has no record today,
+ *    and deletes whatever the test created afterwards.
  */
 const today = new Date();
 const API_DATE = toApiDate(today); // "2026-11-30"
@@ -26,10 +29,9 @@ test.describe("Ration DM - CRUD (UI + API)", () => {
   test("Create: user adds a record and it is saved", async ({
     loggedInPage,
     rationDmApi,
-    rationDmCleanup,
+    rationForTest,
   }) => {
-    const ration = await rationDmApi.findRationByName("OldRation70");
-    await rationDmApi.deleteIfExists(ration.rationID, API_DATE); // clean start
+    const ration = await rationForTest(RATION_SLOT.uiCreate);
 
     await rationDmPage.goto();
 
@@ -38,9 +40,7 @@ test.describe("Ration DM - CRUD (UI + API)", () => {
       (r) => r.url().includes("PostRationDMI") && r.request().method() === "POST",
     );
     await rationDmPage.addRecord(ration.rationName, 41);
-    const saveResponse = await saveResponsePromise;
-    const saved: ApiResponse<RationDm> = await saveResponse.json();
-    rationDmCleanup.track(saved.result.rationDMIID); // delete it after the test
+    const saved: ApiResponse<RationDm> = await (await saveResponsePromise).json();
 
     // UI
     await expect(rationDmPage.message("Ration DM record added successfully.")).toBeVisible();
@@ -58,17 +58,15 @@ test.describe("Ration DM - CRUD (UI + API)", () => {
 
   test("Update: user edits dry matter and the change is saved", async ({
     rationDmApi,
-    rationDmCleanup,
+    rationForTest,
   }) => {
     // Arrange through the API: fast, and doesn't depend on the create UI
-    const ration = await rationDmApi.findRationByName("OldRation60");
-    await rationDmApi.deleteIfExists(ration.rationID, API_DATE);
+    const ration = await rationForTest(RATION_SLOT.uiUpdate);
     const id = await rationDmApi.createAndGetId({
       rationID: ration.rationID,
       dmIdate: API_DATE,
       dmi: 42,
     });
-    rationDmCleanup.track(id);
 
     await rationDmPage.goto();
     const card = rationDmPage.recordCard(ration.rationName, CARD_DATE);
@@ -90,16 +88,14 @@ test.describe("Ration DM - CRUD (UI + API)", () => {
 
   test("Delete: user confirms and the record is removed", async ({
     rationDmApi,
-    rationDmCleanup,
+    rationForTest,
   }) => {
-    const ration = await rationDmApi.findRationByName("OldRation45");
-    await rationDmApi.deleteIfExists(ration.rationID, API_DATE);
+    const ration = await rationForTest(RATION_SLOT.uiDelete);
     const id = await rationDmApi.createAndGetId({
       rationID: ration.rationID,
       dmIdate: API_DATE,
       dmi: 44,
     });
-    rationDmCleanup.track(id); // safety net if the UI delete fails
 
     await rationDmPage.goto();
     const card = rationDmPage.recordCard(ration.rationName, CARD_DATE);
@@ -118,16 +114,14 @@ test.describe("Ration DM - CRUD (UI + API)", () => {
 
   test("Delete: cancelling the confirmation keeps the record", async ({
     rationDmApi,
-    rationDmCleanup,
+    rationForTest,
   }) => {
-    const ration = await rationDmApi.findRationByName("OldRation35");
-    await rationDmApi.deleteIfExists(ration.rationID, API_DATE);
+    const ration = await rationForTest(RATION_SLOT.uiCancelDelete);
     const id = await rationDmApi.createAndGetId({
       rationID: ration.rationID,
       dmIdate: API_DATE,
       dmi: 45,
     });
-    rationDmCleanup.track(id);
 
     await rationDmPage.goto();
     const card = rationDmPage.recordCard(ration.rationName, CARD_DATE);
@@ -160,16 +154,14 @@ test.describe("Ration DM - CRUD (UI + API)", () => {
 
   test("Validation: a second record for the same ration and date is rejected", async ({
     rationDmApi,
-    rationDmCleanup,
+    rationForTest,
   }) => {
-    const ration = await rationDmApi.findRationByName("OldRation50");
-    await rationDmApi.deleteIfExists(ration.rationID, API_DATE);
-    const id = await rationDmApi.createAndGetId({
+    const ration = await rationForTest(RATION_SLOT.uiDuplicate);
+    await rationDmApi.createAndGetId({
       rationID: ration.rationID,
       dmIdate: API_DATE,
       dmi: 46,
     });
-    rationDmCleanup.track(id);
 
     await rationDmPage.goto();
     await rationDmPage.addRecord(ration.rationName, 47);
