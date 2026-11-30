@@ -16,13 +16,19 @@ export class AuthApi {
     });
   }
 
-  /** Logs in and returns only the JWT token. Throws if login fails. */
-  async getToken(username: string, password: string): Promise<string> {
+  /** Logs in and returns the whole login result (token, user id, default location...). Throws if login fails. */
+  async getSession(username: string, password: string): Promise<LoginResult> {
     const response = await this.login(username, password);
     if (!response.ok()) {
       throw new Error(`Login failed with status ${response.status()}`);
     }
     const body: ApiResponse<LoginResult> = await response.json();
-    return body.result.jwtToken;
+    return body.result;
+  }
+
+  /** Logs in and returns only the JWT token. Throws if login fails. */
+  async getToken(username: string, password: string): Promise<string> {
+    const session = await this.getSession(username, password);
+    return session.jwtToken;
   }
 }
