@@ -1,0 +1,100 @@
+name: Playwright Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+# The tests create and delete real records on a shared dev environment, and
+# each test always uses the same ration slot. Two runs at the same time would
+# collide, so runs wait in a queue instead of running in parallel.
+concurrency:
+  group: cattleview-dev-environment
+  cancel-in-progress: false
+
+permissions:
+  contents: write # needed to push the report to the gh-pages branch
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      BASE_URL: ${{ secrets.BASE_URL }}
+      API_BASE_URL: ${{ secrets.API_BASE_URL }}
+      CV_USERNAME: ${{ secrets.CV_USERNAME }}
+      CV_PASSWORD: ${{ secrets.CV_PASSWORD }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run tests
+        run: npx playwright test
+
+      # ---------- Report: these steps run even when tests fail ----------
+
+      - name: Remove secrets from results
+        if: always()
+        run: node scripts/redact-secrets.js allure-results
+
+      # Allure history (trend charts) lives in the previously published report
+      - name: Get previous report for history
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/checkout@v4
+        continue-on-error: true # the gh-pages branch doesn't exist before the first publish
+        with:
+          ref: gh-pages
+          path: gh-pages
+
+      - name: Copy history into results
+        if: always()
+        run: |
+          if [ -d gh-pages/history ]; then
+            cp -r gh-pages/history allure-results/history
+          fi
+
+      - name: Generate Allure report
+        if: always()
+        run: npx allure generate allure-results -o allure-report --clean
+
+      - name: Verify no secrets in the report
+        id: secret_check
+        if: always()
+        run: node scripts/redact-secrets.js --check allure-report
+
+      # The two steps below share the report, so they ONLY run if the secret
+      # check passed. `always()` alone would publish even after a failed check.
+      - name: Upload report as a run artifact
+        if: always() && steps.secret_check.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report
+          path: allure-report
+          retention-days: 14
+
+      - name: Publish report to GitHub Pages
+        if: always() && steps.secret_check.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: allure-report

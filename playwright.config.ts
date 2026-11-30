@@ -9,10 +9,23 @@ export default defineConfig({
   forbidOnly: isCI, // fail CI if someone leaves test.only in the code
   retries: isCI ? 2 : 0, // retry only in CI, so flakiness stays visible locally
   workers: isCI ? 2 : undefined,
-  reporter: [["list"], ["html", { open: "never" }]],
+  reporter: [
+    ["list"],
+    ["html", { open: "never" }],
+    // Raw results for Allure (turned into a website with `allure generate`)
+    [
+      "allure-playwright",
+      {
+        resultsDir: "allure-results",
+        environmentInfo: { framework: "Playwright", language: "TypeScript", browser: "Chromium" },
+      },
+    ],
+  ],
 
   use: {
-    trace: "on-first-retry", // record a trace when a test is retried
+    // Traces record everything typed (passwords) and every request header (tokens).
+    // CI publishes a public report, so traces are off there; locally they help debugging.
+    trace: isCI ? "off" : "on-first-retry",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
