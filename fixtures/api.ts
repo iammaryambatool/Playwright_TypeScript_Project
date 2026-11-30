@@ -1,6 +1,7 @@
 import { test as base, request, APIRequestContext, Page } from "@playwright/test";
 import { AuthApi } from "../api/AuthApi";
 import { InventoryApi } from "../api/InventoryApi";
+import { RationDmApi } from "../api/RationDmApi";
 import { LoginResult } from "../api/types";
 import { requireEnv } from "../utils/env";
 
@@ -17,6 +18,9 @@ type TestFixtures = {
   inventoryApi: InventoryApi;
   /** Browser page that starts already logged in (token injected, no login UI). */
   loggedInPage: Page;
+  rationDmApi: RationDmApi;
+  /** Register Ration DM records a test creates; they are deleted after the test, even if it fails. */
+  rationDmCleanup: { track: (rationDMIID: number) => void };
 };
 
 type WorkerFixtures = {
@@ -70,6 +74,21 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
   inventoryApi: async ({ authRequest }, use) => {
     await use(new InventoryApi(authRequest));
+  },
+
+  rationDmApi: async ({ authRequest, session }, use) => {
+    await use(new RationDmApi(authRequest, session.defaultLocationId));
+  },
+
+  // Setup: an empty list. Test: calls track(id) for each record it creates.
+  // Teardown (after use): deletes them through the API — this runs even when
+  // the test fails, so the shared dev environment doesn't fill up with test data.
+  rationDmCleanup: async ({ rationDmApi }, use) => {
+    const createdIds: number[] = [];
+    await use({ track: (id) => createdIds.push(id) });
+    for (const id of createdIds) {
+      await rationDmApi.delete(id); // already-deleted ids just return success: false
+    }
   },
 
   // Hybrid: reuse the API login and hand it to the browser.
