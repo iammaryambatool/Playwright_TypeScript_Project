@@ -1,3 +1,11 @@
+import { z } from "zod";
+import {
+  InventoryItemSchema,
+  LoginResultSchema,
+  RationDmSchema,
+  RationSchema,
+} from "./schemas";
+
 /** Every response from this API is wrapped in the same envelope. */
 export interface ApiResponse<T> {
   result: T;
@@ -8,30 +16,6 @@ export interface ApiResponse<T> {
   timestamp: string;
 }
 
-export interface LoginRequest {
-  username: string;
-  password: string;
-  appId: number;
-}
-
-export interface LoginResult {
-  id: number;
-  username: string;
-  email: string;
-  fullName: string;
-  defaultLocationId: number;
-  /** No longer filled: the token now comes as an HttpOnly "AccessToken" cookie. */
-  jwtToken: string | null;
-  /** When the AccessToken cookie expires (ISO date-time, UTC). */
-  accessTokenExpiresAt: string;
-}
-
-export interface InventoryItem {
-  breedGroupCode: string;
-  animalType: string;
-  head: number;
-}
-
 /** List endpoints add paging fields next to the usual envelope. */
 export interface PagedResponse<T> extends ApiResponse<T[]> {
   pageNumber: number;
@@ -39,20 +23,19 @@ export interface PagedResponse<T> extends ApiResponse<T[]> {
   totalRecords: number;
 }
 
-export interface Ration {
-  rationID: number;
-  rationName: string;
-  active: boolean;
-}
+// Data types are GENERATED from the Zod schemas (api/schemas.ts),
+// so the type and the run-time check can never disagree.
+export type LoginResult = z.infer<typeof LoginResultSchema>;
+export type InventoryItem = z.infer<typeof InventoryItemSchema>;
+export type Ration = z.infer<typeof RationSchema>;
+export type RationDm = z.infer<typeof RationDmSchema>;
 
-/** One record on the Ration DM screen: dry matter (dmi) for a ration on a date. */
-export interface RationDm {
-  rationDMIID: number;
-  locationID: number;
-  rationID: number;
-  dmIdate: string; // e.g. "2026-11-30T00:00:00"
-  dmi: number;
-  ration: Ration;
+// ---------- Request bodies (we build these ourselves, so plain types are enough) ----------
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+  appId: number;
 }
 
 /** Body for create (no rationDMIID) and update (with rationDMIID). */

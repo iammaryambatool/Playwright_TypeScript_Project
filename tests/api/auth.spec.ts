@@ -1,6 +1,7 @@
 import { APIResponse } from "@playwright/test";
 import { test, expect } from "../../fixtures/api";
-import { ApiResponse, LoginResult } from "../../api/types";
+import { LoginFailedResponseSchema, LoginResponseSchema } from "../../api/schemas";
+import { expectSchema } from "../../utils/schema";
 import { requireEnv } from "../../utils/env";
 
 /** All Set-Cookie headers of a response (there can be several, so use headersArray). */
@@ -17,7 +18,9 @@ test.describe("Auth API Tests", () => {
     const response = await authApi.login(username, requireEnv("CV_PASSWORD"));
 
     expect(response.status()).toBe(200);
-    const responseBody: ApiResponse<LoginResult> = await response.json();
+    // Schema: user fields present with the right types, valid email,
+    // expiry is an ISO date-time, and jwtToken is null (not exposed in the body)
+    const responseBody = expectSchema(LoginResponseSchema, await response.json());
     expect(responseBody.success).toBe(true);
     expect(responseBody.result.username).toBe(username);
     expect(Date.parse(responseBody.result.accessTokenExpiresAt)).toBeGreaterThan(Date.now());
@@ -37,7 +40,8 @@ test.describe("Auth API Tests", () => {
     expect(accessCookie).toMatch(/;\s*secure/i);
 
     // The token must not be exposed to JavaScript through the response body either
-    const responseBody: ApiResponse<LoginResult> = await response.json();
+    // (the schema also requires jwtToken to be null; this line makes the intent explicit)
+    const responseBody = expectSchema(LoginResponseSchema, await response.json());
     expect(responseBody.result.jwtToken).toBeNull();
   });
 
@@ -45,9 +49,9 @@ test.describe("Auth API Tests", () => {
     const response = await authApi.login("invalid_user_123", "wrong_password");
 
     expect(response.status()).toBe(401);
-    const responseBody: ApiResponse<null> = await response.json();
+    // Schema requires result: null, so no user data leaks on a failed login
+    const responseBody = expectSchema(LoginFailedResponseSchema, await response.json());
     expect(responseBody.success).toBe(false);
-    expect(responseBody.result).toBeNull();
     expect(responseBody.message).toBe("Invalid login credentials.");
     // ...and no session cookie is handed out
     expect(setCookieHeaders(response).some((c) => c.startsWith("AccessToken="))).toBe(false);

@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/api";
 import { InventoryApi } from "../../api/InventoryApi";
-import { ApiResponse, InventoryItem } from "../../api/types";
+import { InventoryResponseSchema } from "../../api/schemas";
+import { expectSchema } from "../../utils/schema";
 import { requireEnv } from "../../utils/env";
 
 const LOCATION_ID = Number(process.env.LOCATION_ID ?? 1);
@@ -10,25 +11,18 @@ test.describe("Dashboard Inventory API Tests", () => {
     const response = await inventoryApi.getInventory(LOCATION_ID);
 
     expect(response.status()).toBe(200);
-    const responseBody: ApiResponse<InventoryItem[]> = await response.json();
-    expect(responseBody.success).toBe(true);
-    expect(Array.isArray(responseBody.result)).toBe(true);
-    expect(responseBody.result.length).toBeGreaterThan(0);
-
-    // Check the shape of every item, not just the first one
-    for (const item of responseBody.result) {
-      expect(typeof item.breedGroupCode).toBe("string");
-      expect(typeof item.animalType).toBe("string");
-      expect(item.head).toBeGreaterThanOrEqual(0);
-    }
+    // One line checks the envelope and EVERY item: field names, types, head ≥ 0
+    const body = expectSchema(InventoryResponseSchema, await response.json());
+    expect(body.success).toBe(true);
+    expect(body.result.length).toBeGreaterThan(0);
   });
 
   test("Unknown location returns an empty list", async ({ inventoryApi }) => {
     const response = await inventoryApi.getInventory(999999);
 
     expect(response.status()).toBe(200);
-    const responseBody: ApiResponse<InventoryItem[]> = await response.json();
-    expect(responseBody.result).toEqual([]);
+    const body = expectSchema(InventoryResponseSchema, await response.json());
+    expect(body.result).toEqual([]);
   });
 
   test("Request without a login cookie is rejected", async ({ apiRequest }) => {

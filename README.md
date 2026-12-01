@@ -26,6 +26,7 @@ It covers the UI, the REST API, and **hybrid tests** that combine both. Tests ru
 ## Tech stack
 
 - **Playwright Test** (UI + API testing), **TypeScript** (strict mode)
+- **Zod** for run-time schema validation of API responses
 - **Allure** reporting with run history
 - **GitHub Actions** CI, report published to **GitHub Pages**
 - **dotenv** for local configuration
@@ -37,7 +38,8 @@ It covers the UI, the REST API, and **hybrid tests** that combine both. Tests ru
 ```
 ├── api/                    # API layer — "page objects" for endpoints
 │   ├── endpoints.ts        # every API path in one place
-│   ├── types.ts            # typed request/response models (generic ApiResponse<T>)
+│   ├── schemas.ts          # Zod schemas: response shapes checked at run time
+│   ├── types.ts            # TypeScript types (data types generated from the schemas)
 │   ├── AuthApi.ts          # login, token, session
 │   ├── InventoryApi.ts
 │   └── RationDmApi.ts      # CRUD + setup helpers (pagination, cleanup, test data)
@@ -68,6 +70,8 @@ It covers the UI, the REST API, and **hybrid tests** that combine both. Tests ru
 **Page Object Model.** Locators and actions live in page classes, and assertions stay in tests. Locators prefer user-facing roles (`getByRole`). Stable ids are used only where Ant Design widgets have no accessible name.
 
 **API clients.** The same pattern applied to endpoints: tests call `rationDmApi.save(...)` instead of building URLs and headers.
+
+**Schema validation (Zod).** TypeScript interfaces aren't checked at run time, so every API response is validated against a Zod schema: field names, types, formats (email, ISO dates) and ranges, for every item in a list. The TypeScript types are generated from the same schemas (`z.infer`), so the shape is written once. A mismatch fails with the exact path, e.g. `expected number, received string → at result[0].head`. Security rules are part of the schema too: the login schema requires `jwtToken` to be `null`, so the token can never appear in the response body.
 
 **Fixtures instead of repeated setup.**
 - `session` (worker scope) logs in **once per worker** through the API. The server returns the token as **HttpOnly cookies**, which are saved with Playwright's `storageState()`.

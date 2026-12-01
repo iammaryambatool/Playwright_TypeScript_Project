@@ -1,5 +1,7 @@
 import { test, expect } from "../../fixtures/api";
-import { ApiResponse, PagedResponse, RationDm } from "../../api/types";
+import { ApiResponse } from "../../api/types";
+import { RationDmListSchema, RationDmResponseSchema } from "../../api/schemas";
+import { expectSchema } from "../../utils/schema";
 import { toApiDate } from "../../utils/dates";
 import { RATION_SLOT } from "../../utils/testData";
 
@@ -10,7 +12,7 @@ test.describe("Ration DM API", () => {
     const response = await rationDmApi.list(0, 5);
 
     expect(response.status()).toBe(200);
-    const body: PagedResponse<RationDm> = await response.json();
+    const body = expectSchema(RationDmListSchema, await response.json());
     expect(body.success).toBe(true);
     expect(body.pageSize).toBe(5);
     expect(body.result.length).toBeLessThanOrEqual(5);
@@ -27,7 +29,7 @@ test.describe("Ration DM API", () => {
       dmi: 51,
     });
     expect(createResponse.status()).toBe(200);
-    const created: ApiResponse<RationDm> = await createResponse.json();
+    const created = expectSchema(RationDmResponseSchema, await createResponse.json());
     const id = created.result.rationDMIID;
     expect(created.result.dmi).toBe(51);
     expect(created.result.ration.rationName).toBe(ration.rationName);
@@ -43,7 +45,7 @@ test.describe("Ration DM API", () => {
       dmi: 52,
     });
     expect(updateResponse.status()).toBe(200);
-    const updated: ApiResponse<RationDm> = await updateResponse.json();
+    const updated = expectSchema(RationDmResponseSchema, await updateResponse.json());
     expect(updated.result.rationDMIID).toBe(id); // same record, not a new one
     expect((await rationDmApi.getById(id))?.dmi).toBe(52);
 
