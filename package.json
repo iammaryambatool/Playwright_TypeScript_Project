@@ -1,8 +1,7 @@
 {
   "name": "playwright-portfolio",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Playwright + TypeScript test automation framework: UI, API and hybrid E2E tests with GitHub Actions CI and Allure reporting",
   "scripts": {
     "test": "playwright test",
     "test:smoke": "playwright test --grep @smoke",
