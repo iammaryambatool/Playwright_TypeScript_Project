@@ -92,15 +92,20 @@ It covers the UI, the REST API, and **hybrid tests** that combine both. Tests ru
 
 ## CI/CD (GitHub Actions)
 
-On every push to `main`, every pull request, and on demand:
+On every push to `main`, every pull request, and on demand, two jobs run:
 
-1. Install exact dependencies (`npm ci`), **type-check**, install Chromium
+**`test`**, inside Microsoft's official **Playwright Docker image** (Chromium and its Linux packages preinstalled, so nothing is downloaded from package mirrors at run time):
+1. Install exact dependencies (`npm ci`) and **type-check**
 2. Run the suite (2 workers, retries in CI only, `forbidOnly`)
-3. Build the **Allure report with history** (trend charts carry over between runs)
-4. **Remove secrets** from the report and **verify** none remain
-5. Upload the report as a build artifact and publish it to **GitHub Pages** (from `main` only)
+3. Check that tests actually produced results, **remove secrets** from them, and hand them to the next job
 
-Runs are **queued** (`concurrency`) because the tests write to a shared environment.
+**`report`**, on a standard runner (needs Java and git), only if results exist:
+
+4. Build the **Allure report with history** (trend charts carry over between runs)
+5. **Verify** no secrets are in the final report
+6. Upload the report as a build artifact and publish it to **GitHub Pages** (from `main` only)
+
+Runs are **queued** (`concurrency`) because the tests write to a shared environment. The report is built even when tests fail, but never when they didn't run, so a broken setup can't publish an empty report over the last real one.
 
 ### Keeping secrets out of a public report
 Playwright names steps after the typed text (for example, `Fill "<password>"`), and traces record keystrokes, cookies and request headers. GitHub masks secrets **only in logs**, not in published files. So:
