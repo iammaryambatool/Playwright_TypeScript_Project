@@ -30,10 +30,10 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -44,48 +44,67 @@ jobs:
       - name: Type-check
         run: npx tsc
 
+      # Installing Chromium's Linux packages downloads from package mirrors,
+      # which occasionally fail for a moment. Retry once before giving up.
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: |
+          npx playwright install --with-deps chromium || {
+            echo "Install failed, retrying in 20 seconds..."
+            sleep 20
+            npx playwright install --with-deps chromium
+          }
 
       - name: Run tests
+        id: tests
         run: npx playwright test
 
-      # ---------- Report: these steps run even when tests fail ----------
+      # ---------- Report ----------
+      # The report must be built when tests FAIL (that's when you need it),
+      # but never when they didn't run at all (e.g. setup failed): that would
+      # publish an empty report over the last real one.
+
+      - name: Check the tests produced results
+        id: results
+        if: always() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure')
+        run: |
+          count=$(ls allure-results/*-result.json 2>/dev/null | wc -l)
+          echo "Found $count test results"
+          [ "$count" -gt 0 ]
 
       - name: Remove secrets from results
-        if: always()
+        if: always() && steps.results.outcome == 'success'
         run: node scripts/redact-secrets.js allure-results
 
       # Allure history (trend charts) lives in the previously published report
       - name: Get previous report for history
-        if: always() && github.event_name != 'pull_request'
-        uses: actions/checkout@v4
+        if: always() && steps.results.outcome == 'success' && github.event_name != 'pull_request'
+        uses: actions/checkout@v7
         continue-on-error: true # the gh-pages branch doesn't exist before the first publish
         with:
           ref: gh-pages
           path: gh-pages
 
       - name: Copy history into results
-        if: always()
+        if: always() && steps.results.outcome == 'success'
         run: |
           if [ -d gh-pages/history ]; then
             cp -r gh-pages/history allure-results/history
           fi
 
       - name: Generate Allure report
-        if: always()
+        if: always() && steps.results.outcome == 'success'
         run: npx allure generate allure-results -o allure-report --clean
 
       - name: Verify no secrets in the report
         id: secret_check
-        if: always()
+        if: always() && steps.results.outcome == 'success'
         run: node scripts/redact-secrets.js --check allure-report
 
       # The two steps below share the report, so they ONLY run if the secret
-      # check passed. `always()` alone would publish even after a failed check.
+      # check passed (it is skipped when there were no results, so they skip too).
       - name: Upload report as a run artifact
         if: always() && steps.secret_check.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: allure-report
           path: allure-report
