@@ -31,18 +31,18 @@ test.describe("Dashboard Inventory API Tests", () => {
     expect(responseBody.result).toEqual([]);
   });
 
-  test("Request without a token is rejected", async ({ apiRequest }) => {
-    // apiRequest has no Authorization header
+  test("Request without a login cookie is rejected", async ({ apiRequest }) => {
+    // apiRequest has no cookies: it never logged in
     const response = await new InventoryApi(apiRequest).getInventory(LOCATION_ID);
 
     expect(response.status()).toBe(401);
   });
 
-  test("Request with an invalid token is rejected", async ({ playwright }) => {
-    // A context that sends a fake token on every call
+  test("Request with an invalid access token cookie is rejected", async ({ playwright }) => {
+    // A context that sends a fake AccessToken cookie on every call
     const badTokenRequest = await playwright.request.newContext({
       baseURL: requireEnv("API_BASE_URL"),
-      extraHTTPHeaders: { Authorization: "Bearer not.a.real.token" },
+      extraHTTPHeaders: { Cookie: "AccessToken=not.a.real.token" },
     });
 
     const response = await new InventoryApi(badTokenRequest).getInventory(LOCATION_ID);

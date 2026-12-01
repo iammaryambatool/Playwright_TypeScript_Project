@@ -20,7 +20,10 @@ export interface LoginResult {
   email: string;
   fullName: string;
   defaultLocationId: number;
-  jwtToken: string;
+  /** No longer filled: the token now comes as an HttpOnly "AccessToken" cookie. */
+  jwtToken: string | null;
+  /** When the AccessToken cookie expires (ISO date-time, UTC). */
+  accessTokenExpiresAt: string;
 }
 
 export interface InventoryItem {

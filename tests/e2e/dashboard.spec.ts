@@ -23,7 +23,7 @@ test.describe("Dashboard (hybrid: API login + UI checks)", () => {
     session,
   }) => {
     // 1. Expected value from the API (the source of truth)
-    const response = await inventoryApi.getInventory(session.defaultLocationId);
+    const response = await inventoryApi.getInventory(session.user.defaultLocationId);
     expect(response.status()).toBe(200);
     const body: ApiResponse<InventoryItem[]> = await response.json();
     const apiTotalHead = body.result.reduce((sum, item) => sum + item.head, 0);

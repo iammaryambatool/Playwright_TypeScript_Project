@@ -16,7 +16,14 @@ export class AuthApi {
     });
   }
 
-  /** Logs in and returns the whole login result (token, user id, default location...). Throws if login fails. */
+  /**
+   * Logs in and returns the user details (id, default location, token expiry...).
+   * Throws if login fails.
+   *
+   * The token itself is NOT in the response: the server sets it as HttpOnly
+   * cookies (AccessToken + RefreshToken). The request context stores those
+   * cookies automatically, so later calls on the SAME context are logged in.
+   */
   async getSession(username: string, password: string): Promise<LoginResult> {
     const response = await this.login(username, password);
     if (!response.ok()) {
@@ -24,11 +31,5 @@ export class AuthApi {
     }
     const body: ApiResponse<LoginResult> = await response.json();
     return body.result;
-  }
-
-  /** Logs in and returns only the JWT token. Throws if login fails. */
-  async getToken(username: string, password: string): Promise<string> {
-    const session = await this.getSession(username, password);
-    return session.jwtToken;
   }
 }

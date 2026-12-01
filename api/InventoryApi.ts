@@ -4,7 +4,7 @@ import { ENDPOINTS } from "./endpoints";
 /**
  * API client for the dashboard inventory endpoint.
  * It doesn't handle tokens itself: pass it a request context that already
- * sends the Authorization header (the `authRequest` fixture), or one without
+ * sends the login cookies (the `authRequest` fixture), or one without
  * it (the `apiRequest` fixture) to test unauthorized access.
  */
 export class InventoryApi {
