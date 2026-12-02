@@ -10,7 +10,7 @@ It covers the UI, the REST API, and **hybrid tests** that combine both. Tests ru
 
 ---
 
-## What's covered — 23 tests
+## What's covered — 27 tests
 
 | Area | Type | Tests |
 |---|---|---|
@@ -18,6 +18,7 @@ It covers the UI, the REST API, and **hybrid tests** that combine both. Tests ru
 | **Authentication** | API | valid login, token set as a **Secure HttpOnly cookie** (not exposed in the body), invalid credentials return 401 with no cookie |
 | **Dashboard inventory** | API | authorized data and schema, unknown location, missing login cookie (401), invalid access token cookie (401) |
 | **Dashboard** | Hybrid | API login reused in the browser, **UI total matches the API total**, not logged in redirects to login |
+| **Dashboard** | Mocked API (`page.route`) | empty inventory, exact total from mocked items, page stays usable on a 500, known bug: uncaught JS error on a 500 (`test.fail`) |
 | **Ration DM** (CRUD screen) | Hybrid | create, update, delete, cancel delete, required-field validation, duplicate rejected |
 | **Ration DM** | API | paged list, full create → read → update → delete, duplicate (400), delete a missing record |
 
@@ -81,6 +82,8 @@ It covers the UI, the REST API, and **hybrid tests** that combine both. Tests ru
 
 **Hybrid tests.** Data is arranged through the API (fast and independent of other screens), the action happens in the UI, and results are checked in **both** the UI and the API. Example: the dashboard's *Total Head* must equal the sum returned by the Inventory API.
 
+**Mocked tests.** `page.route()` intercepts the dashboard's Inventory request and answers it with a fake response, so the real server is never called. This covers states that are hard to create with real data (empty, exact totals, server errors) and checks the frontend logic in isolation. The hybrid tests keep covering the real backend. A known bug is documented with `test.fail()`: it's expected to fail today, and the report flags it as soon as the bug is fixed.
+
 **Test data and isolation.**
 - The app allows only **one record per ration per date**, so every test gets its own ration "slot" and tests run fully in parallel.
 - Rations are **not hard-coded**: they're selected at run time (active, unique and safe names, sorted by id), so every worker sees the same list.
@@ -120,6 +123,7 @@ Playwright names steps after the typed text (for example, `Fill "<password>"`), 
 
 - **The app switched authentication** from a token in the login response to **HttpOnly cookies**. The suite caught it right away: 18 tests failed with 401. The fixtures were reworked to reuse the login cookies through `storageState`, and a test now checks that the token is only ever set as a Secure HttpOnly cookie.
 - **Dashboard showed `Total Head : 00`** when only the token was set: the frontend also needs the default location in `localStorage`, otherwise it calls `/Location/null/Inventory`. Found by comparing UI data with the API instead of only checking that the page loads.
+- **When the Inventory API fails (500), the dashboard shows `Total Head : 00`**, the same as an empty feedlot, with no error message, and the frontend throws an uncaught JavaScript error (`(0 , d.Ay) is not a function`) while handling it. Found by mocking a 500 with `page.route()`; documented with `test.fail()`.
 - **Ration DM accepts dry matter `4321` in the form**, but the server rejects it with a generic *"Error in Post RationDMI."*. The form needs range validation and a clearer message.
 - **Deleting a record that doesn't exist returns `200`** with `success: false` instead of `404`.
 - **Record card ids are list positions** (`rationDM_0`), not record ids, so cards are located by content instead.
